@@ -42,7 +42,7 @@ describe("A1: Immediate Admission", () => {
   it("resolves immediately when capacity is available", async () => {
     const policy = makePolicy();
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const lease = await gate.acquire(makeRequest());
 
@@ -53,7 +53,7 @@ describe("A1: Immediate Admission", () => {
   it("resolves multiple requests while capacity lasts", async () => {
     const policy = makePolicy({ global: { maxActive: 3, maxQueued: 4 }, rootDefaults: { maxActive: 3, maxQueued: 4 }, providerDefaults: { maxActive: 3 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const l1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
     const l2 = await gate.acquire(makeRequest({ requestId: "req-2" }));
@@ -72,7 +72,7 @@ describe("A2: Queued Admission Wakes Without Polling", () => {
   it("queued request resolves when capacity is released", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     // Fill the only slot
     const lease1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
@@ -100,7 +100,7 @@ describe("A3: Multiple Promotions", () => {
   it("releases capacity for multiple queued requests", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const lease1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
 
@@ -127,7 +127,7 @@ describe("A4: Abort While Queued", () => {
   it("queued request rejects when signal is aborted", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const controller = new AbortController();
 
@@ -160,7 +160,7 @@ describe("A5: Queue Timeout", () => {
     });
     const fakeTimer = new FakeTimer();
     const scheduler = new FairScheduler(policy, new DecisionLedger(), fakeTimer);
-    const gate = new LeaseGate(scheduler, fakeTimer);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs, fakeTimer);
 
     // Fill the slot
     await gate.acquire(makeRequest({ requestId: "req-1" }));
@@ -185,7 +185,7 @@ describe("A6: Gate Shutdown", () => {
   it("rejects new acquisitions after shutdown", async () => {
     const policy = makePolicy();
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     gate.shutdown();
 
@@ -195,7 +195,7 @@ describe("A6: Gate Shutdown", () => {
   it("rejects queued waiters on shutdown", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     await gate.acquire(makeRequest({ requestId: "req-1" }));
     const promise = gate.acquire(makeRequest({ requestId: "req-2" }));
@@ -211,7 +211,7 @@ describe("A6: Gate Shutdown", () => {
   it("does not force-release active RESERVED leases", async () => {
     const policy = makePolicy();
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const lease = await gate.acquire(makeRequest());
     expect(lease.state).toBe("RESERVED");
@@ -226,7 +226,7 @@ describe("A6: Gate Shutdown", () => {
   it("release(activeLease) remains valid after shutdown", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const lease = await gate.acquire(makeRequest());
     gate.shutdown();
@@ -247,7 +247,7 @@ describe("A7: Timer / Listener Cleanup", () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
     const fakeTimer = new FakeTimer();
-    const gate = new LeaseGate(scheduler, fakeTimer);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs, fakeTimer);
 
     const lease1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
     const p2 = gate.acquire(makeRequest({ requestId: "req-2" }));
@@ -263,7 +263,7 @@ describe("A7: Timer / Listener Cleanup", () => {
   it("cleans up on cancel", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const controller = new AbortController();
     await gate.acquire(makeRequest({ requestId: "req-1" }));
@@ -279,7 +279,7 @@ describe("A7: Timer / Listener Cleanup", () => {
   it("cleans up on shutdown", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     await gate.acquire(makeRequest({ requestId: "req-1" }));
     const promise = gate.acquire(makeRequest({ requestId: "req-2" }));
@@ -292,7 +292,7 @@ describe("A7: Timer / Listener Cleanup", () => {
   it("Gate-owned abort listener is removed on promotion (R1 regression)", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const controller = new AbortController();
     const lease1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
@@ -317,7 +317,7 @@ describe("A7: Timer / Listener Cleanup", () => {
   it("Gate-owned abort listener is removed on shutdown (R1 regression)", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
 
     const controller = new AbortController();
     await gate.acquire(makeRequest({ requestId: "req-1" }));
@@ -331,5 +331,30 @@ describe("A7: Timer / Listener Cleanup", () => {
     // Late abort after shutdown should not throw or affect state
     expect(() => controller.abort()).not.toThrow();
     expect(gate.pendingCount).toBe(0);
+  });
+
+  it("shutdown cancels all queued requests in scheduler (orphan regression)", async () => {
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
+
+    await gate.acquire(makeRequest({ requestId: "req-1" }));
+    const p2 = gate.acquire(makeRequest({ requestId: "req-2" }));
+    const p3 = gate.acquire(makeRequest({ requestId: "req-3" }));
+
+    expect(gate.pendingCount).toBe(2);
+
+    // Shutdown should cancel orphan queued requests
+    gate.shutdown();
+
+    // Both waiters rejected
+    await expect(p2).rejects.toThrow(GateShutdownError);
+    await expect(p3).rejects.toThrow(GateShutdownError);
+    expect(gate.pendingCount).toBe(0);
+
+    // Verify queued leases are CANCELLED in scheduler
+    const allLeases = scheduler.getLeaseManager().getAllLeases();
+    const queuedLeases = allLeases.filter(l => l.state === "QUEUED");
+    expect(queuedLeases.length).toBe(0);
   });
 });

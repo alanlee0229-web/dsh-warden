@@ -56,10 +56,12 @@ class FakeSubagentRuntime implements SubagentRuntimeAccess, EventEmitter {
 
   registerProvider(provider: SubagentProvider): () => void {
     this.providers.set(provider.name, provider);
-    this.emit("subagent/provider-added", { provider });
+    // Real DSH payload: provider object directly
+    this.emit("subagent/provider-added", provider);
     return () => {
       this.providers.delete(provider.name);
-      this.emit("subagent/provider-removed", { provider: provider.name });
+      // Real DSH payload: name string directly
+      this.emit("subagent/provider-removed", provider.name);
     };
   }
 
@@ -131,8 +133,9 @@ function makeUpstreamProvider(
 describe("G: Real DSH Contract Smoke", () => {
   it("Provider registry lifecycle: present-first", () => {
     const runtime = new FakeSubagentRuntime();
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
@@ -156,8 +159,9 @@ describe("G: Real DSH Contract Smoke", () => {
 
   it("Provider registry lifecycle: late-add", () => {
     const runtime = new FakeSubagentRuntime();
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
@@ -183,8 +187,9 @@ describe("G: Real DSH Contract Smoke", () => {
 
   it("Provider registry lifecycle: remove and re-add", () => {
     const runtime = new FakeSubagentRuntime();
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
@@ -251,7 +256,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const runtime = new FakeSubagentRuntime();
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy);
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
@@ -291,8 +296,9 @@ describe("G: Real DSH Contract Smoke", () => {
 
   it("Warden proxy does NOT advertise continuable capability", () => {
     const runtime = new FakeSubagentRuntime();
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 

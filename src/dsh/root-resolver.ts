@@ -3,8 +3,17 @@
 // V01-T02 — DSH Runtime Adapter
 // ============================================================
 
-import { AgentContext, AgentRuntimeAccess } from "./types";
 import { RootResolutionError } from "../runtime/errors";
+
+interface AgentLike {
+  id: string;
+  session?: { header?: { parentSession?: string } };
+}
+
+interface AgentRuntimeAccess {
+  get(id: string): AgentLike | undefined;
+  resume(sessionId: string): Promise<AgentLike>;
+}
 
 /**
  * Resolves the root session ID for a given agent by walking the
@@ -35,7 +44,7 @@ export class RootSessionResolver {
    *    use cached(P) if available, otherwise use durable parent id P as stable fallback
    * 6. detect cycles and fail loud
    */
-  resolve(parent: AgentContext): { rootId: string; source: string } {
+  resolve(parent: AgentLike): { rootId: string; source: string } {
     // 1. Check parent cache
     const cached = this.ancestorCache.get(parent.id);
     if (cached) {
@@ -44,8 +53,8 @@ export class RootSessionResolver {
 
     // Walk lineage
     const visited = new Set<string>();
-    const lineage: AgentContext[] = [];
-    let current: AgentContext | undefined = parent;
+    const lineage: AgentLike[] = [];
+    let current: AgentLike | undefined = parent;
 
     while (current) {
       // Cycle detection

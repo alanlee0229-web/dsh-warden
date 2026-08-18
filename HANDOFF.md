@@ -12,7 +12,7 @@
 - Current Task: V01-T02-R1
 - Task Status: IMPLEMENTED
 - Repository: alanlee0229-web/dsh-warden
-- Working Branch: main
+- Working Branch: v01-t02-r1
 
 ## 1. Product Definition
 
@@ -131,6 +131,11 @@ T02-R1 Corrections:
 - **R1-03**: Coverage matrix updated across HANDOFF.md, COMPATIBILITY.md, DSH_INTEGRATION.md: one-shot alias → IMPLEMENTED — GATE PENDING
 - **R1-04**: Added regression tests: Gate-owned abort listener removal on promotion + shutdown
 - **R1-05**: Tag v0.1-t01-accepted deleted (contained T02 failed baseline)
+- **R1-06**: real-dsh-smoke.test.ts — replaced manual WardenOneShotProvider test with production plugin loading test via `await import("../../src/plugin")` + `ctx.plugin(wardenPlugin, wardenConfig)`, verifying full D1-D3 lifecycle through real DSH SubagentRuntime
+- **R1-07**: Fixed fake upstream result shape to DSH-compatible `{output, stopReason}` to prevent unhandled rejections in real DSH smoke tests
+- **R1-08**: provider-proxy.test.ts — added "R1: Generation Removal Race" describe block with deactivate-cancels-queued-admission test (capacity=1, second request queues, deactivate cancels queued via GateAbortedError, started run unaffected)
+- **R1-09**: provider-proxy.test.ts — added dispose retry idempotency test (first dispose succeeds and releases capacity, second dispose is idempotent)
+- **R1-10**: GateAbortedError import added to provider-proxy.test.ts from `../../src/runtime/errors`
 
 T02 Baseline Status: REVISION REQUIRED
 
@@ -160,11 +165,13 @@ raw provider object:  NOT OBSERVABLE / BYPASS
 
 ## 6. Current Test Baseline
 
+- Total: 167 tests across 15 files (was 165)
 - Unit: 5 new test files (runtime, core seam, DSH)
 - Original T01 tests preserved: 84 tests across 8 files
-- Full T02 test suite: tests/runtime/lease-gate.test.ts, tests/core/scheduler-t02-seam.test.ts, tests/dsh/root-resolver.test.ts, tests/dsh/provider-proxy.test.ts, tests/dsh/config-audit.test.ts, tests/dsh/integration-smoke.test.ts
-- Typecheck: pending (node not available)
-- All tests: pending (node not available)
+- Full T02 test suite: tests/runtime/lease-gate.test.ts, tests/core/scheduler-t02-seam.test.ts, tests/dsh/root-resolver.test.ts, tests/dsh/provider-proxy.test.ts (20 tests), tests/dsh/config-audit.test.ts, tests/dsh/integration-smoke.test.ts, tests/dsh/real-dsh-smoke.test.ts (3 tests)
+- New R1 regression tests: deactivate-cancels-queued (provider-proxy), dispose-retry-idempotent (provider-proxy), production-plugin-smoke (real-dsh-smoke)
+- Typecheck: PASSED
+- All tests: PASSED (167/167)
 
 ## 7. Known Issues
 

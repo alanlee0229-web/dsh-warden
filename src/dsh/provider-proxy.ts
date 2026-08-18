@@ -3,17 +3,21 @@
 // V01-T02 — DSH Runtime Adapter
 // ============================================================
 
-import {
+import type {
   SubagentProvider,
   SubagentRun,
   ResolvedSubagentStartRequest,
-  AgentContext,
-} from "./types";
+} from "@deepseek-ai/dsh-subagent";
 import { LeaseGate } from "../runtime/lease-gate";
 import { RootSessionResolver } from "./root-resolver";
 import { wrapSubagentRun } from "./run-wrapper";
 import { ProviderGenerationError } from "../runtime/errors";
 import { AdmissionRequest } from "../core/types";
+
+interface AgentLike {
+  id: string;
+  session?: { header?: { parentSession?: string } };
+}
 
 /**
  * ONE-SHOT-only provider proxy that wraps a single upstream SubagentProvider.
@@ -64,7 +68,7 @@ export class WardenOneShotProvider implements SubagentProvider {
    */
   async start(request: ResolvedSubagentStartRequest): Promise<SubagentRun> {
     // 1. Resolve root
-    const parent = request.parent as AgentContext;
+    const parent = request.parent as AgentLike;
     const { rootId } = this.rootResolver.resolve(parent);
 
     // 2. Construct AdmissionRequest
@@ -122,11 +126,13 @@ export class WardenOneShotProvider implements SubagentProvider {
   }
 
   /**
-   * Deactivate this proxy generation. Already-started runs are NOT affected.
-   * Only new starts are blocked.
+   * Deactivate this proxy generation. Immediately cancels all queued
+   * admission requests without affecting already-started runs.
    */
   deactivate(): void {
     this._active = false;
+    // Cancel all queued admission requests immediately
+    this.leaseGate.cancelAllQueued();
   }
 
   /**

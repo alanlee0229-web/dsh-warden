@@ -1,50 +1,33 @@
 // ============================================================
 // DSH Warden — Lifecycle Audit
-// V01-T02 — DSH Runtime Adapter
+// V01-T02-R1 — Real DSH Contract & Runtime Correctness
+//
+// Uses real DSH subagent/start and subagent/end events with
+// authentic SubagentRunInfo / SubagentRunEndInfo payloads.
+// The child agent id is accessed via info.id (not childId).
 // ============================================================
 
-import { EventEmitter } from "./types";
+import type { SubagentRunInfo, SubagentRunEndInfo } from "@deepseek-ai/dsh-subagent";
 
-/**
- * Governance classification for audit entries.
- */
+interface EventEmitter {
+  on(event: string, listener: (...args: unknown[]) => void): () => void;
+}
+
 export type Governance = "enforced" | "audit-only";
-
-/**
- * Lifecycle phase for audit entries.
- */
 export type AuditPhase = "start" | "end";
 
-/**
- * A single audit record.
- */
 export interface AuditEntry {
-  /** Unix timestamp */
   timestamp: number;
-  /** Lifecycle phase */
   phase: AuditPhase;
-  /** Provider name */
   provider: string;
-  /** Run identifier */
   runId?: string;
-  /** Child agent identifier */
   childId?: string;
-  /** Whether this is a managed alias or original provider */
   governance: Governance;
-  /** Stop reason (end events only) */
   stopReason?: string;
 }
 
 /**
- * Bounded in-memory lifecycle audit log.
- *
- * Uses public subagent/start and subagent/end events.
- * Classification:
- * - configured Warden alias -> enforced
- * - everything else -> audit-only
- *
- * Observer isolation: errors in audit listener must not affect
- * Scheduler or DSH run lifecycle.
+ * Bounded in-memory lifecycle audit log using real DSH event payloads.
  */
 export class LifecycleAudit {
   private entries: AuditEntry[] = [];
@@ -61,48 +44,36 @@ export class LifecycleAudit {
     this.maxEntries = maxEntries;
   }
 
-  /**
-   * Start listening to lifecycle events.
-   */
   start(): void {
-    // Listen for subagent/start
+    // Real DSH event: subagent/start(info: SubagentRunInfo)
     const unlistenStart = this.events.on(
       "subagent/start",
-      (event: unknown) => {
+      (raw: unknown) => {
+        const info = raw as SubagentRunInfo;
         this.safeRecord(() => {
-          const e = event as {
-            provider?: string;
-            runId?: string;
-            childId?: string;
-          };
           this.record({
             phase: "start",
-            provider: e?.provider ?? "unknown",
-            runId: e?.runId,
-            childId: e?.childId,
+            provider: info.provider,
+            runId: String(info.runId),
+            childId: String(info.id),
           });
         });
       },
     );
     this.lifecycleListeners.push(unlistenStart);
 
-    // Listen for subagent/end
+    // Real DSH event: subagent/end(info: SubagentRunEndInfo)
     const unlistenEnd = this.events.on(
       "subagent/end",
-      (event: unknown) => {
+      (raw: unknown) => {
+        const info = raw as SubagentRunEndInfo;
         this.safeRecord(() => {
-          const e = event as {
-            provider?: string;
-            runId?: string;
-            childId?: string;
-            stopReason?: string;
-          };
           this.record({
             phase: "end",
-            provider: e?.provider ?? "unknown",
-            runId: e?.runId,
-            childId: e?.childId,
-            stopReason: e?.stopReason,
+            provider: info.provider,
+            runId: String(info.runId),
+            childId: String(info.id),
+            stopReason: String(info.stopReason),
           });
         });
       },
@@ -110,9 +81,6 @@ export class LifecycleAudit {
     this.lifecycleListeners.push(unlistenEnd);
   }
 
-  /**
-   * Stop listening to lifecycle events.
-   */
   stop(): void {
     for (const unlisten of this.lifecycleListeners) {
       unlisten();
@@ -120,37 +88,21 @@ export class LifecycleAudit {
     this.lifecycleListeners = [];
   }
 
-  /**
-   * Get all audit entries (newest first).
-   */
   getAll(): readonly AuditEntry[] {
     return [...this.entries].reverse();
   }
 
-  /**
-   * Get entries filtered by governance.
-   */
   getByGovernance(governance: Governance): AuditEntry[] {
     return this.entries.filter((e) => e.governance === governance);
   }
 
-  /**
-   * Clear all entries.
-   */
   clear(): void {
     this.entries = [];
   }
 
-  /**
-   * Number of entries.
-   */
   get count(): number {
     return this.entries.length;
   }
-
-  // ============================================================
-  // Internal
-  // ============================================================
 
   private record(params: {
     phase: AuditPhase;
@@ -163,7 +115,7 @@ export class LifecycleAudit {
       ? "enforced"
       : "audit-only";
 
-    const entry: AuditEntry = {
+    this.entries.push({
       timestamp: Date.now(),
       phase: params.phase,
       provider: params.provider,
@@ -171,20 +123,13 @@ export class LifecycleAudit {
       runId: params.runId,
       childId: params.childId,
       stopReason: params.stopReason,
-    };
+    });
 
-    this.entries.push(entry);
-
-    // Bounded: evict oldest
     while (this.entries.length > this.maxEntries) {
       this.entries.shift();
     }
   }
 
-  /**
-   * Execute a record operation safely. Errors in audit listener
-   * must never propagate to the caller.
-   */
   private safeRecord(fn: () => void): void {
     try {
       fn();

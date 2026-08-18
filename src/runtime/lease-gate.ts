@@ -41,6 +41,7 @@ export class LeaseGate {
 
   constructor(
     private readonly scheduler: FairScheduler,
+    private readonly queueTimeoutMs: number,
     private readonly timer: Timer = realTimer,
   ) {}
 
@@ -95,8 +96,9 @@ export class LeaseGate {
   shutdown(): void {
     this.shutdownFlag = true;
 
-    // Reject all pending waiters
+    // Cancel queued leases in scheduler, then reject all waiters
     for (const [, waiter] of this.waiters) {
+      this.scheduler.cancelQueued(waiter.leaseId);
       this.cleanupWaiter(waiter);
       waiter.reject(new GateShutdownError());
     }
@@ -117,6 +119,20 @@ export class LeaseGate {
     return this.waiters.size;
   }
 
+  /**
+   * Cancel all currently queued waiters. Used by provider generation
+   * deactivation to immediately reject queued admission without
+   * affecting already-started runs.
+   */
+  cancelAllQueued(): void {
+    for (const [, waiter] of this.waiters) {
+      this.scheduler.cancelQueued(waiter.leaseId);
+      this.cleanupWaiter(waiter);
+      waiter.reject(new GateAbortedError(waiter.leaseId));
+    }
+    this.waiters.clear();
+  }
+
   // ============================================================
   // Internal
   // ============================================================
@@ -127,7 +143,7 @@ export class LeaseGate {
   ): Promise<Lease> {
     return new Promise<Lease>((resolve, reject) => {
       // Set up queue timeout timer
-      const timeoutMs = this.scheduler.getPolicy().scheduler.queueTimeoutMs;
+      const timeoutMs = this.queueTimeoutMs;
       const timerHandle = this.timer.setTimeout(() => {
         this.handleTimeout(lease.leaseId);
       }, timeoutMs);
@@ -180,8 +196,7 @@ export class LeaseGate {
         waiter.reject(new GateAbortedError(leaseId));
       } else if (currentLease.state === "EXPIRED") {
         this.cleanupWaiter(waiter);
-        const timeoutMs = this.scheduler.getPolicy().scheduler.queueTimeoutMs;
-        waiter.reject(new GateTimeoutError(leaseId, timeoutMs));
+        waiter.reject(new GateTimeoutError(leaseId, this.queueTimeoutMs));
       } else if (
         currentLease.state === "RELEASED" ||
         currentLease.state === "FAILED"
@@ -202,7 +217,7 @@ export class LeaseGate {
 
   private handleAbort(leaseId: string): void {
     // Cancel the request in the scheduler
-    this.scheduler.cancelByLeaseId(leaseId);
+    this.scheduler.cancelQueued(leaseId);
     this.reconcile();
   }
 

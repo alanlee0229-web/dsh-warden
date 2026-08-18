@@ -1,9 +1,12 @@
 // ============================================================
 // DSH Warden — Wrapped SubagentRun
-// V01-T02 — DSH Runtime Adapter
+// V01-T02-R1 — Real DSH Contract & Runtime Correctness
+//
+// Separates upstreamQuiescent from wardenReleased.
+// Supports Warden release failure retry via dispose() re-attempt.
 // ============================================================
 
-import { SubagentRun } from "./types";
+import type { SubagentRun } from "@deepseek-ai/dsh-subagent";
 import { LeaseGate } from "../runtime/lease-gate";
 import { UpstreamDisposeError } from "./errors";
 import { RootSessionResolver } from "./root-resolver";
@@ -11,12 +14,13 @@ import { RootSessionResolver } from "./root-resolver";
 /**
  * Wraps a DSH SubagentRun to enforce Lease release on successful dispose.
  *
- * Contract:
- * - result settlement does NOT release the Lease
- * - Only successful upstream dispose() releases the Lease
- * - If upstream dispose fails: Lease remains RESERVED, fail closed, allow retry
- * - Concurrent dispose: coordinate one in-flight attempt, never double-release
- * - After first successful dispose: later dispose is idempotent
+ * Two-phase lifecycle:
+ * 1. upstreamQuiescent: upstreamRun.dispose() succeeds → upstream is quiescent
+ * 2. wardenReleased: LeaseGate.release() succeeds → Warden capacity freed
+ *
+ * If upstream dispose succeeds but Warden release fails, the Lease remains
+ * RESERVED. A later dispose() call retries the Warden release without
+ * re-invoking upstream dispose.
  */
 export function wrapSubagentRun(
   upstreamRun: SubagentRun,
@@ -25,15 +29,14 @@ export function wrapSubagentRun(
   leaseGate: LeaseGate,
   rootResolver: RootSessionResolver,
 ): SubagentRun {
-  let disposed = false;
+  let upstreamQuiescent = false;
+  let wardenReleased = false;
   let disposeInFlight = false;
   let disposePromise: Promise<void> | null = null;
 
   const wrappedDispose = async (): Promise<void> => {
-    // Already successfully disposed: idempotent
-    if (disposed) {
-      return;
-    }
+    // Already fully released: idempotent
+    if (wardenReleased) return;
 
     // Another dispose is in flight: wait for it
     if (disposeInFlight && disposePromise) {
@@ -43,23 +46,35 @@ export function wrapSubagentRun(
     disposeInFlight = true;
     disposePromise = (async () => {
       try {
-        // Call upstream dispose
-        await upstreamRun.dispose();
-
-        // Success: release Lease exactly once
-        disposed = true;
-        leaseGate.release(leaseId, "NORMAL_RELEASE");
-
-        // Forget child -> root cache binding
-        if (childId) {
-          rootResolver.forgetChild(childId);
+        // Phase 1: achieve upstream quiescence (only once)
+        if (!upstreamQuiescent) {
+          await upstreamRun.dispose();
+          upstreamQuiescent = true;
         }
-      } catch (err) {
-        // Upstream dispose failed: keep Lease, fail closed
+
+        // Phase 2: release Warden Lease (retryable)
+        try {
+          leaseGate.release(leaseId, "NORMAL_RELEASE");
+          wardenReleased = true;
+          if (childId) {
+            rootResolver.forgetChild(childId);
+          }
+        } catch (wardenErr) {
+          // Warden release failed: upstream is quiescent but Lease retained
+          // Allow retry via next dispose() call
+          disposeInFlight = false;
+          disposePromise = null;
+          throw new UpstreamDisposeError(
+            wardenErr instanceof Error ? wardenErr : new Error(String(wardenErr)),
+            upstreamRun.id,
+          );
+        }
+      } catch (upstreamErr) {
+        // Upstream dispose failed: neither quiescent nor released
         disposeInFlight = false;
         disposePromise = null;
         throw new UpstreamDisposeError(
-          err instanceof Error ? err : new Error(String(err)),
+          upstreamErr instanceof Error ? upstreamErr : new Error(String(upstreamErr)),
           upstreamRun.id,
         );
       }
@@ -69,15 +84,9 @@ export function wrapSubagentRun(
   };
 
   return {
-    get id(): string {
-      return upstreamRun.id;
-    },
-    get localAgent(): unknown {
-      return upstreamRun.localAgent;
-    },
-    get result(): Promise<unknown> {
-      return upstreamRun.result;
-    },
+    get id() { return upstreamRun.id; },
+    get localAgent() { return upstreamRun.localAgent; },
+    get result() { return upstreamRun.result; },
     dispose: wrappedDispose,
-  };
+  } as SubagentRun;
 }

@@ -206,7 +206,8 @@ describe("F1: Managed Alias Start/End", () => {
     runtime.emit("subagent/start", {
       provider: "warden/spawn",
       runId: "run-1",
-      childId: "child-1",
+      id: "child-1",
+      local: true,
     });
 
     const entries = audit.getAll();
@@ -227,7 +228,8 @@ describe("F2: Original Provider Runtime Start", () => {
     runtime.emit("subagent/start", {
       provider: "spawn",
       runId: "run-2",
-      childId: "child-2",
+      id: "child-2",
+      local: true,
     });
 
     const entries = audit.getByGovernance("audit-only");
@@ -248,6 +250,8 @@ describe("F3: Bounded Storage", () => {
       runtime.emit("subagent/start", {
         provider: `provider-${i}`,
         runId: `run-${i}`,
+        id: `child-${i}`,
+        local: true,
       });
     }
 
