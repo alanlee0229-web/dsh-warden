@@ -3,11 +3,15 @@
 // V01-T02 — DSH Runtime Adapter
 // ============================================================
 
+import { Clock } from "../core/token-bucket";
+
 /**
  * Opaque timer handle. Implementation-specific.
+ * Uses a declare-only brand to prevent accidental cross-type assignment.
  */
 export interface TimerHandle {
-  readonly _brand: unique symbol;
+  /** @internal Brand to prevent structural typing */
+  __timerBrand: never;
 }
 
 /**
@@ -23,7 +27,7 @@ export interface Timer {
  * Real timer backed by global setTimeout / clearTimeout.
  */
 class RealTimerHandle implements TimerHandle {
-  readonly _brand!: unique symbol;
+  __timerBrand!: never;
   constructor(public readonly id: ReturnType<typeof setTimeout>) {}
 }
 
@@ -42,7 +46,7 @@ export const realTimer: Timer = {
  * Fake timer for deterministic tests. Time advances only when
  * `advance(ms)` is called.
  */
-export class FakeTimer implements Timer {
+export class FakeTimer implements Timer, Clock {
   private nextId = 0;
   private entries: Array<{
     id: number;
@@ -51,6 +55,10 @@ export class FakeTimer implements Timer {
   }> = [];
   private currentTime = 0;
 
+  now(): number {
+    return this.currentTime;
+  }
+
   setTimeout(callback: () => void, ms: number): TimerHandle {
     const id = ++this.nextId;
     this.entries.push({
@@ -58,7 +66,7 @@ export class FakeTimer implements Timer {
       fireAt: this.currentTime + ms,
       callback,
     });
-    return { _brand: undefined as unknown as unique symbol, id } as FakeTimerHandle;
+    return { __timerBrand: undefined as never, id } as unknown as FakeTimerHandle;
   }
 
   clearTimeout(handle: TimerHandle): void {
@@ -85,10 +93,6 @@ export class FakeTimer implements Timer {
     for (const entry of toFire) {
       entry.callback();
     }
-  }
-
-  get now(): number {
-    return this.currentTime;
   }
 }
 

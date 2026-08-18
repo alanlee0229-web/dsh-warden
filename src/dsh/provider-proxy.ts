@@ -3,17 +3,21 @@
 // V01-T02 — DSH Runtime Adapter
 // ============================================================
 
-import {
+import type {
   SubagentProvider,
   SubagentRun,
   ResolvedSubagentStartRequest,
-  AgentContext,
-} from "./types";
+} from "@deepseek-ai/dsh-subagent";
 import { LeaseGate } from "../runtime/lease-gate";
 import { RootSessionResolver } from "./root-resolver";
 import { wrapSubagentRun } from "./run-wrapper";
 import { ProviderGenerationError } from "../runtime/errors";
 import { AdmissionRequest } from "../core/types";
+
+interface AgentLike {
+  id: string;
+  session?: { header?: { parentSession?: string } };
+}
 
 /**
  * ONE-SHOT-only provider proxy that wraps a single upstream SubagentProvider.
@@ -24,6 +28,9 @@ import { AdmissionRequest } from "../core/types";
 export class WardenOneShotProvider implements SubagentProvider {
   /** Whether this proxy generation is still accepting new starts */
   private _active = true;
+
+  /** Generation-scoped abort controller — only cancels queued admission for this generation */
+  private generationController = new AbortController();
 
   constructor(
     public readonly name: string,
@@ -64,10 +71,22 @@ export class WardenOneShotProvider implements SubagentProvider {
    */
   async start(request: ResolvedSubagentStartRequest): Promise<SubagentRun> {
     // 1. Resolve root
-    const parent = request.parent as AgentContext;
+    const parent = request.parent as AgentLike;
     const { rootId } = this.rootResolver.resolve(parent);
 
-    // 2. Construct AdmissionRequest
+    // 2. Construct AdmissionRequest with generation-scoped signal
+    const genSignal = this.generationController.signal;
+    let admissionSignal: AbortSignal;
+    if (request.signal) {
+      const ctrl = new AbortController();
+      const abort = () => { try { ctrl.abort(); } catch { /* already aborted */ } };
+      request.signal.addEventListener("abort", abort, { once: true });
+      genSignal.addEventListener("abort", abort, { once: true });
+      admissionSignal = ctrl.signal;
+    } else {
+      admissionSignal = genSignal;
+    }
+
     const admissionRequest: AdmissionRequest = {
       requestId: `warden_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
       rootSessionId: rootId,
@@ -75,7 +94,7 @@ export class WardenOneShotProvider implements SubagentProvider {
       provider: this.upstreamName, // Core provider key = upstream name
       kind: "one-shot",
       createdAt: Date.now(),
-      signal: request.signal,
+      signal: admissionSignal,
     };
 
     // 3. Acquire Lease — this may wait if capacity is full
@@ -122,11 +141,14 @@ export class WardenOneShotProvider implements SubagentProvider {
   }
 
   /**
-   * Deactivate this proxy generation. Already-started runs are NOT affected.
-   * Only new starts are blocked.
+   * Deactivate this proxy generation. Aborts the generation-scoped
+   * AbortController, which cancels only this generation's queued
+   * admission requests without affecting already-started runs or
+   * other provider generations.
    */
   deactivate(): void {
     this._active = false;
+    this.generationController.abort();
   }
 
   /**

@@ -1,7 +1,10 @@
 // ============================================================
-// DSH Warden — Plugin Entry Point
-// V01-T02 — DSH Runtime Adapter
+// DSH Warden — Plugin Entry Point (Real Cordis + Schemastery)
+// V01-T02-R1 — Real DSH Contract & Runtime Correctness
 // ============================================================
+
+import { Context } from "@deepseek-ai/cordis";
+import Schema from "@deepseek-ai/schemastery";
 
 import { FairScheduler } from "./core/scheduler";
 import { DecisionLedger } from "./core/ledger";
@@ -14,79 +17,59 @@ import {
   validateConfig,
   WardenConfig,
   DEFAULT_CONFIG,
-  SubagentRuntimeAccess,
-  AgentRuntimeAccess,
-  CordisContext,
 } from "./dsh";
 
-/**
- * Plugin name (DSH convention).
- */
+// ============================================================
+// Schemastery Config Schema
+// ============================================================
+
+const ProxySpec = Schema.object({
+  upstream: Schema.string().required(),
+  alias: Schema.string(),
+  maxActive: Schema.number(),
+});
+
+const WardenConfigSchema = Schema.object({
+  proxies: Schema.array(ProxySpec).default([]),
+  limits: Schema.object({
+    globalActive: Schema.number().default(10),
+    globalQueued: Schema.number().default(20),
+    rootActive: Schema.number().default(5),
+    rootQueued: Schema.number().default(10),
+    providerActive: Schema.number().default(5),
+  }).default(DEFAULT_CONFIG.limits),
+  rate: Schema.object({
+    globalPerMinute: Schema.number().default(60),
+    globalBurst: Schema.number().default(10),
+    rootPerMinute: Schema.number().default(30),
+    rootBurst: Schema.number().default(5),
+  }).default(DEFAULT_CONFIG.rate),
+  queue: Schema.object({
+    timeoutMs: Schema.number().default(30000),
+  }).default(DEFAULT_CONFIG.queue),
+  audit: Schema.object({
+    maxEntries: Schema.number().default(1000),
+  }).default(DEFAULT_CONFIG.audit),
+});
+
+// ============================================================
+// Plugin Definition
+// ============================================================
+
 export const name = "dsh-warden";
 
-/**
- * Dependencies to inject (Cordis convention).
- */
 export const inject = ["subagents", "agents"];
 
-/**
- * Plugin configuration schema.
- * Uses inline validation since Schemastery may not be available.
- */
-export const Config = {
-  /**
-   * Validate and normalize user config.
-   */
-  validate(config: unknown): WardenConfig {
-    const raw = config as Partial<WardenConfig> | undefined;
-    return {
-      proxies: raw?.proxies ?? DEFAULT_CONFIG.proxies,
-      limits: {
-        globalActive:
-          raw?.limits?.globalActive ?? DEFAULT_CONFIG.limits.globalActive,
-        globalQueued:
-          raw?.limits?.globalQueued ?? DEFAULT_CONFIG.limits.globalQueued,
-        rootActive:
-          raw?.limits?.rootActive ?? DEFAULT_CONFIG.limits.rootActive,
-        rootQueued:
-          raw?.limits?.rootQueued ?? DEFAULT_CONFIG.limits.rootQueued,
-        providerActive:
-          raw?.limits?.providerActive ?? DEFAULT_CONFIG.limits.providerActive,
-      },
-      rate: {
-        globalPerMinute:
-          raw?.rate?.globalPerMinute ?? DEFAULT_CONFIG.rate.globalPerMinute,
-        globalBurst:
-          raw?.rate?.globalBurst ?? DEFAULT_CONFIG.rate.globalBurst,
-        rootPerMinute:
-          raw?.rate?.rootPerMinute ?? DEFAULT_CONFIG.rate.rootPerMinute,
-        rootBurst:
-          raw?.rate?.rootBurst ?? DEFAULT_CONFIG.rate.rootBurst,
-      },
-      queue: {
-        timeoutMs: raw?.queue?.timeoutMs ?? DEFAULT_CONFIG.queue.timeoutMs,
-      },
-      audit: {
-        maxEntries: raw?.audit?.maxEntries ?? DEFAULT_CONFIG.audit.maxEntries,
-      },
-    };
-  },
-};
+export const Config = WardenConfigSchema;
 
-/**
- * Plugin apply function.
- */
-export function apply(
-  ctx: CordisContext,
-  rawConfig: Record<string, unknown>,
-): void {
-  // Validate config
-  const config = Config.validate(rawConfig);
-  const policy = validateConfig(config);
+export function apply(ctx: Context, config: Record<string, unknown>): void {
+  // Validate config through Schemastery
+  const validated = Config(config) as unknown as WardenConfig;
+  const policy = validateConfig(validated);
 
-  // Get DSH services
-  const subagents = ctx.get("subagents") as SubagentRuntimeAccess | undefined;
-  const agents = ctx.get("agents") as AgentRuntimeAccess | undefined;
+  // Get DSH services via Cordis ctx.root
+  const subagents = ctx.root.get("subagents");
+  const agents = ctx.root.get("agents");
 
   if (!subagents) {
     throw new Error("dsh-warden requires 'subagents' service");
@@ -96,27 +79,27 @@ export function apply(
   }
 
   // Create core scheduler
-  const ledger = new DecisionLedger(undefined, config.audit.maxEntries);
+  const ledger = new DecisionLedger(undefined, validated.audit.maxEntries);
   const scheduler = new FairScheduler(policy, ledger);
 
   // Create runtime bridge
-  const leaseGate = new LeaseGate(scheduler, realTimer);
+  const leaseGate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs, realTimer);
 
   // Create root resolver
   const rootResolver = new RootSessionResolver(agents);
 
-  // Create provider registry
-  const registry = new ProviderRegistry(subagents, leaseGate, rootResolver);
+  // Create provider registry — uses ctx.on for real DSH lifecycle events
+  const registry = new ProviderRegistry(subagents, ctx, leaseGate, rootResolver);
 
-  // Create lifecycle audit
-  const managedAliases = config.proxies.map((p) => p.alias);
-  const audit = new LifecycleAudit(subagents, managedAliases, config.audit.maxEntries);
+  // Create lifecycle audit — uses ctx.on for real subagent/start and subagent/end
+  const managedAliases = validated.proxies.map((p: ProxySpec) => p.alias);
+  const audit = new LifecycleAudit(ctx, managedAliases, validated.audit.maxEntries);
   audit.start();
 
   // Apply proxy specs
-  registry.apply(config.proxies);
+  registry.apply(validated.proxies);
 
-  // Cleanup on plugin disposal
+  // Cleanup on plugin disposal via Cordis ctx.on
   ctx.on("dispose", () => {
     audit.stop();
     registry.shutdown();

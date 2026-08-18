@@ -12,7 +12,7 @@ import { FakeTimer } from "../../src/runtime/timer";
 import { WardenOneShotProvider } from "../../src/dsh/provider-proxy";
 import { RootSessionResolver } from "../../src/dsh/root-resolver";
 import { SubagentProvider, SubagentRun, ResolvedSubagentStartRequest, AgentContext, AgentRuntimeAccess } from "../../src/dsh/types";
-import { ProviderGenerationError } from "../../src/runtime/errors";
+import { GateAbortedError } from "../../src/runtime/errors";
 import { UpstreamDisposeError } from "../../src/dsh/errors";
 
 function makePolicy(overrides?: Partial<Policy>): Policy {
@@ -72,8 +72,9 @@ function makeFakeUpstreamProvider(name: string = "spawn"): SubagentProvider {
 // ============================================================
 describe("D1: Transparent Metadata", () => {
   it("proxy name is the configured alias", () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -89,8 +90,9 @@ describe("D1: Transparent Metadata", () => {
   });
 
   it("proxy capabilities are semantically identical to upstream", () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -106,8 +108,9 @@ describe("D1: Transparent Metadata", () => {
   });
 
   it("proxy inheritsParentContext is identical to upstream", () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -123,8 +126,9 @@ describe("D1: Transparent Metadata", () => {
   });
 
   it("prepareContinuable is undefined", () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -145,8 +149,9 @@ describe("D1: Transparent Metadata", () => {
 // ============================================================
 describe("D2: Request Transparency", () => {
   it("upstream receives the same resolved start semantics", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
     const startSpy = vi.spyOn(upstream, "start");
@@ -172,8 +177,9 @@ describe("D2: Request Transparency", () => {
 // ============================================================
 describe("D3: Immediate Start", () => {
   it("acquires Lease and immediately calls upstream.start", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
     const startSpy = vi.spyOn(upstream, "start");
@@ -201,7 +207,7 @@ describe("D4: Queue Before Upstream", () => {
   it("does not call upstream.start while waiting for capacity", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy);
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
     const startSpy = vi.spyOn(upstream, "start");
@@ -236,8 +242,9 @@ describe("D4: Queue Before Upstream", () => {
 // ============================================================
 describe("D5: Upstream Start Error", () => {
   it("releases Lease on upstream start failure", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
     upstream.start = vi.fn().mockRejectedValue(new Error("upstream error"));
@@ -260,7 +267,7 @@ describe("D5: Upstream Start Error", () => {
   it("next queued request can run after upstream start failure", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy);
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
 
     // First upstream will fail
@@ -297,8 +304,9 @@ describe("D5: Upstream Start Error", () => {
 // ============================================================
 describe("D6: Result Settlement Does NOT Release", () => {
   it("Lease remains RESERVED after result settles", async () => {
-    const scheduler = new FairScheduler(makePolicy({ global: { maxActive: 1, maxQueued: 4 } }));
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -332,8 +340,9 @@ describe("D6: Result Settlement Does NOT Release", () => {
 // ============================================================
 describe("D7: Successful Dispose Releases", () => {
   it("wrapped dispose releases the Lease", async () => {
-    const scheduler = new FairScheduler(makePolicy({ global: { maxActive: 1, maxQueued: 4 } }));
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -356,7 +365,7 @@ describe("D7: Successful Dispose Releases", () => {
   it("queued work may start after dispose releases", async () => {
     const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
     const scheduler = new FairScheduler(policy);
-    const gate = new LeaseGate(scheduler);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -382,8 +391,9 @@ describe("D7: Successful Dispose Releases", () => {
 // ============================================================
 describe("D8: Dispose Failure Is Fail-Closed", () => {
   it("keeps Lease RESERVED when upstream dispose fails", async () => {
-    const scheduler = new FairScheduler(makePolicy({ global: { maxActive: 1, maxQueued: 4 } }));
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
     upstream.start = vi.fn().mockResolvedValue({
@@ -412,8 +422,9 @@ describe("D8: Dispose Failure Is Fail-Closed", () => {
   });
 
   it("retry dispose may succeed and release the Lease", async () => {
-    const scheduler = new FairScheduler(makePolicy({ global: { maxActive: 1, maxQueued: 4 } }));
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
 
     let failCount = 0;
@@ -456,8 +467,9 @@ describe("D8: Dispose Failure Is Fail-Closed", () => {
 // ============================================================
 describe("D9: Concurrent / Duplicate Dispose", () => {
   it("never double-releases the Lease", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -480,8 +492,9 @@ describe("D9: Concurrent / Duplicate Dispose", () => {
   });
 
   it("idempotent after first successful dispose", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -508,8 +521,9 @@ describe("D9: Concurrent / Duplicate Dispose", () => {
 // ============================================================
 describe("Provider Generation", () => {
   it("deactivated proxy rejects new starts", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -523,12 +537,15 @@ describe("Provider Generation", () => {
 
     proxy.deactivate();
 
-    await expect(proxy.start(makeRequest())).rejects.toThrow(ProviderGenerationError);
+    // Deactivation aborts the generation controller, which causes
+    // the admission signal to be aborted → GateAbortedError
+    await expect(proxy.start(makeRequest())).rejects.toThrow(GateAbortedError);
   });
 
   it("active runs are not affected by deactivation", async () => {
-    const scheduler = new FairScheduler(makePolicy());
-    const gate = new LeaseGate(scheduler);
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy);
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
     const resolver = new RootSessionResolver(makeFakeAgentRuntime());
     const upstream = makeFakeUpstreamProvider("spawn");
 
@@ -546,5 +563,138 @@ describe("Provider Generation", () => {
     // Already-started run should still work
     await run.result;
     await run.dispose();
+  });
+});
+
+// ============================================================
+// R1: Generation Removal Race
+// ============================================================
+describe("R1: Generation Removal Race", () => {
+  it("deactivate cancels queued admission but not started runs", async () => {
+    // Create a scheduler with capacity=1 so second request queues
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
+    const resolver = new RootSessionResolver(makeFakeAgentRuntime());
+
+    const upstream = makeFakeUpstreamProvider("spawn");
+    const proxy = new WardenOneShotProvider("warden/spawn", upstream, "spawn", gate, resolver);
+
+    // Start first request to fill capacity
+    const parent = makeParent("parent");
+    const req1 = makeRequest(parent);
+    const run1Promise = proxy.start(req1);
+    const run1 = await run1Promise;
+    expect(run1).toBeDefined();
+
+    // Queue second request
+    const req2 = makeRequest(parent);
+    const run2Promise = proxy.start(req2);
+    expect(gate.pendingCount).toBe(1);
+
+    // Deactivate — should cancel queued admission
+    proxy.deactivate();
+
+    // Queued request should be rejected
+    await expect(run2Promise).rejects.toThrow(GateAbortedError);
+    expect(gate.pendingCount).toBe(0);
+
+    // Started run should still be active
+    expect(run1.id).toBeDefined();
+
+    // Cleanup
+    await run1.dispose();
+  });
+
+  it("deactivate spawn does NOT cancel queued codex (cross-provider isolation)", async () => {
+    // Two providers share the same scheduler but have independent generations
+    const policy = makePolicy({
+      global: { maxActive: 1, maxQueued: 4 },
+      providers: { spawn: { maxActive: 1 }, codex: { maxActive: 1 } },
+    });
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
+    const resolver = new RootSessionResolver(makeFakeAgentRuntime());
+
+    const spawnUpstream = makeFakeUpstreamProvider("spawn");
+    const codexUpstream = makeFakeUpstreamProvider("codex");
+
+    const spawnProxy = new WardenOneShotProvider("warden/spawn", spawnUpstream, "spawn", gate, resolver);
+    const codexProxy = new WardenOneShotProvider("warden/codex", codexUpstream, "codex", gate, resolver);
+
+    const parent = makeParent("parent");
+
+    // Fill global capacity with spawn
+    const spawnRun = await spawnProxy.start(makeRequest(parent));
+    expect(spawnRun).toBeDefined();
+
+    // Queue a codex request
+    const codexPromise = codexProxy.start(makeRequest(parent));
+    expect(gate.pendingCount).toBe(1);
+
+    // Deactivate spawn — should NOT cancel the queued codex request
+    spawnProxy.deactivate();
+
+    // Codex queued request should still be pending
+    expect(gate.pendingCount).toBe(1);
+
+    // Release spawn run to make room for codex
+    await spawnRun.dispose();
+
+    // Codex should now be admitted
+    const codexRun = await codexPromise;
+    expect(codexRun).toBeDefined();
+    expect(codexRun.id).toBeDefined();
+
+    await codexRun.dispose();
+  });
+
+  it("dispose retry: Warden release failure allows retry and upstream.dispose called once", async () => {
+    // Test that when leaseGate.release() throws, retry works and upstream.dispose is only called once
+    const policy = makePolicy();
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler, policy.scheduler.queueTimeoutMs);
+    const resolver = new RootSessionResolver(makeFakeAgentRuntime());
+
+    const upstreamDisposeSpy = vi.fn().mockResolvedValue(undefined);
+    const upstream = makeFakeUpstreamProvider("spawn");
+    upstream.start = vi.fn().mockResolvedValue({
+      id: "run-1",
+      localAgent: {},
+      result: Promise.resolve("done"),
+      dispose: upstreamDisposeSpy,
+    });
+
+    const proxy = new WardenOneShotProvider("warden/spawn", upstream, "spawn", gate, resolver);
+
+    const parent = makeParent("parent");
+    const run = await proxy.start(makeRequest(parent));
+    expect(run).toBeDefined();
+
+    // Mock leaseGate.release to throw on first call
+    const originalRelease = gate.release.bind(gate);
+    let releaseCallCount = 0;
+    gate.release = vi.fn().mockImplementation((leaseId: string, reason: string) => {
+      releaseCallCount++;
+      if (releaseCallCount === 1) {
+        throw new Error("Warden release failed");
+      }
+      // Second call succeeds
+      originalRelease(leaseId, reason);
+    });
+
+    // First dispose: Warden release fails
+    await expect(run.dispose()).rejects.toThrow(UpstreamDisposeError);
+    // upstream.dispose should have been called once
+    expect(upstreamDisposeSpy).toHaveBeenCalledTimes(1);
+    // Capacity should still be held
+    expect(scheduler.getSnapshot("parent", "spawn").globalActive).toBe(1);
+
+    // Second dispose: Warden release succeeds (retry)
+    await run.dispose();
+    // upstream.dispose should NOT be called again
+    expect(upstreamDisposeSpy).toHaveBeenCalledTimes(1);
+    // Capacity should be released
+    expect(scheduler.getSnapshot("parent", "spawn").globalActive).toBe(0);
   });
 });

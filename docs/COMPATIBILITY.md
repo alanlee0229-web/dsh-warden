@@ -10,7 +10,7 @@ commit 99f6f02fecdb7dff40c3fbc9470f5907c29f74ca
 ## Governance Coverage
 
 ```
-One-shot alias:       ENFORCED
+One-shot alias:       IMPLEMENTED — GATE PENDING
 Continuable:          AUDIT-ONLY
 Cold resume:          AUDIT-ONLY
 Raw provider object:  NOT OBSERVABLE
@@ -20,9 +20,9 @@ Raw provider object:  NOT OBSERVABLE
 
 | Path | Status |
 |---|---|
-| `ctx.subagents.start("warden/<provider>")` | ENFORCED — full Warden governance |
-| `tool-subagent` one-shot foreground via Warden alias | ENFORCED |
-| `tool-subagent` one-shot background via Warden alias | ENFORCED |
+| `ctx.subagents.start("warden/<provider>")` | IMPLEMENTED — GATE PENDING |
+| `tool-subagent` one-shot foreground via Warden alias | IMPLEMENTED — GATE PENDING |
+| `tool-subagent` one-shot background via Warden alias | IMPLEMENTED — GATE PENDING |
 | `ctx.subagents.start("<original-provider>")` | AUDIT-ONLY — observable but not enforced |
 | Fresh continuable via original provider | AUDIT-ONLY |
 | Cold resume | AUDIT-ONLY |

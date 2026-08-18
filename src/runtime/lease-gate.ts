@@ -14,6 +14,8 @@ import {
   GateShutdownError,
   GateTimeoutError,
   GateAbortedError,
+  GateDeniedError,
+  GateRateLimitedError,
 } from "./errors";
 
 /**
@@ -26,6 +28,7 @@ interface Waiter {
   reject: (error: Error) => void;
   timerHandle: TimerHandle;
   abortHandler: (() => void) | null;
+  signal: AbortSignal | null;
 }
 
 /**
@@ -40,6 +43,7 @@ export class LeaseGate {
 
   constructor(
     private readonly scheduler: FairScheduler,
+    private readonly queueTimeoutMs: number,
     private readonly timer: Timer = realTimer,
   ) {}
 
@@ -67,10 +71,10 @@ export class LeaseGate {
 
     // denied, rate_limited, cancelled
     if (result.kind === "denied") {
-      throw new Error(`Admission denied: ${result.reason}`);
+      throw new GateDeniedError(result.reason);
     }
     if (result.kind === "rate_limited") {
-      throw new Error(`Rate limited: ${result.reason}`);
+      throw new GateRateLimitedError(result.reason);
     }
     // cancelled
     throw new GateAbortedError("");
@@ -94,8 +98,9 @@ export class LeaseGate {
   shutdown(): void {
     this.shutdownFlag = true;
 
-    // Reject all pending waiters
+    // Cancel queued leases in scheduler, then reject all waiters
     for (const [, waiter] of this.waiters) {
+      this.scheduler.cancel(waiter.requestId);
       this.cleanupWaiter(waiter);
       waiter.reject(new GateShutdownError());
     }
@@ -126,7 +131,7 @@ export class LeaseGate {
   ): Promise<Lease> {
     return new Promise<Lease>((resolve, reject) => {
       // Set up queue timeout timer
-      const timeoutMs = this.scheduler.getPolicy().scheduler.queueTimeoutMs;
+      const timeoutMs = this.queueTimeoutMs;
       const timerHandle = this.timer.setTimeout(() => {
         this.handleTimeout(lease.leaseId);
       }, timeoutMs);
@@ -147,6 +152,7 @@ export class LeaseGate {
         reject,
         timerHandle,
         abortHandler,
+        signal: request.signal ?? null,
       });
     });
   }
@@ -178,8 +184,7 @@ export class LeaseGate {
         waiter.reject(new GateAbortedError(leaseId));
       } else if (currentLease.state === "EXPIRED") {
         this.cleanupWaiter(waiter);
-        const timeoutMs = this.scheduler.getPolicy().scheduler.queueTimeoutMs;
-        waiter.reject(new GateTimeoutError(leaseId, timeoutMs));
+        waiter.reject(new GateTimeoutError(leaseId, this.queueTimeoutMs));
       } else if (
         currentLease.state === "RELEASED" ||
         currentLease.state === "FAILED"
@@ -200,7 +205,10 @@ export class LeaseGate {
 
   private handleAbort(leaseId: string): void {
     // Cancel the request in the scheduler
-    this.scheduler.cancelByLeaseId(leaseId);
+    const lease = this.scheduler.getLease(leaseId);
+    if (lease) {
+      this.scheduler.cancel(lease.requestId);
+    }
     this.reconcile();
   }
 
@@ -208,9 +216,12 @@ export class LeaseGate {
     // Clear timer
     this.timer.clearTimeout(waiter.timerHandle);
 
-    // Remove abort listener if present
-    // Note: The scheduler's detachAbortListener also cleans up on transition.
-    // This is a safety cleanup for the Gate-owned listener.
+    // Remove Gate-owned abort listener — physically detach to prevent
+    // stale abort callbacks from firing after the waiter is gone.
+    if (waiter.abortHandler && waiter.signal) {
+      waiter.signal.removeEventListener("abort", waiter.abortHandler);
+    }
+
     this.waiters.delete(waiter.leaseId);
   }
 }

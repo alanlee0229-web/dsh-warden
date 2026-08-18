@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { validateConfig, WardenConfig, DEFAULT_CONFIG } from "../../src/dsh/config";
 import { ConfigValidationError } from "../../src/runtime/errors";
 import { LifecycleAudit, AuditEntry, Governance } from "../../src/dsh/lifecycle-audit";
-import { SubagentRuntimeAccess } from "../../src/dsh/types";
+import { SubagentRuntimeAccess, EventEmitter } from "../../src/dsh/types";
 
 // ============================================================
 // Config Validation
@@ -84,7 +84,7 @@ describe("Config Validation", () => {
     expect(() => validateConfig(config)).toThrow(ConfigValidationError);
   });
 
-  it("rejects empty alias name", () => {
+  it("defaults empty alias to warden/<upstream>", () => {
     const config: WardenConfig = {
       ...DEFAULT_CONFIG,
       proxies: [
@@ -92,7 +92,10 @@ describe("Config Validation", () => {
       ],
     };
 
-    expect(() => validateConfig(config)).toThrow(ConfigValidationError);
+    // Should not throw — empty alias defaults to "warden/spawn"
+    const policy = validateConfig(config);
+    // Policy should use the upstream name as provider key
+    expect(policy.providers["spawn"]).toBeDefined();
   });
 
   it("rejects negative maxActive", () => {
@@ -158,7 +161,7 @@ describe("Config Validation", () => {
 // Lifecycle Audit
 // ============================================================
 
-class FakeSubagentRuntimeAccess implements SubagentRuntimeAccess {
+class FakeSubagentRuntimeAccess implements SubagentRuntimeAccess, EventEmitter {
   private listeners: Map<string, Array<(...args: unknown[]) => void>> = new Map();
 
   async start(): Promise<any> {
@@ -206,7 +209,8 @@ describe("F1: Managed Alias Start/End", () => {
     runtime.emit("subagent/start", {
       provider: "warden/spawn",
       runId: "run-1",
-      childId: "child-1",
+      id: "child-1",
+      local: true,
     });
 
     const entries = audit.getAll();
@@ -227,7 +231,8 @@ describe("F2: Original Provider Runtime Start", () => {
     runtime.emit("subagent/start", {
       provider: "spawn",
       runId: "run-2",
-      childId: "child-2",
+      id: "child-2",
+      local: true,
     });
 
     const entries = audit.getByGovernance("audit-only");
@@ -248,6 +253,8 @@ describe("F3: Bounded Storage", () => {
       runtime.emit("subagent/start", {
         provider: `provider-${i}`,
         runId: `run-${i}`,
+        id: `child-${i}`,
+        local: true,
       });
     }
 

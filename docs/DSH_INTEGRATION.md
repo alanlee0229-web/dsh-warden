@@ -85,9 +85,9 @@ No DSH dependency enters `src/core`.
 
 | Path | V01-T02 governance |
 |---|---|
-| `ctx.subagents.start("warden/<provider>")` | ENFORCED |
-| `tool-subagent`, one-shot foreground, Warden alias | ENFORCED |
-| `tool-subagent`, one-shot background, Warden alias | ENFORCED |
+| `ctx.subagents.start("warden/<provider>")` | IMPLEMENTED — GATE PENDING |
+| `tool-subagent`, one-shot foreground, Warden alias | IMPLEMENTED — GATE PENDING |
+| `tool-subagent`, one-shot background, Warden alias | IMPLEMENTED — GATE PENDING |
 | `ctx.subagents.start("<original-provider>")` | AUDIT-ONLY |
 | fresh continuable through original provider | AUDIT-ONLY |
 | cold resume | AUDIT-ONLY |

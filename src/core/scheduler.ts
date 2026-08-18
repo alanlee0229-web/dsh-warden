@@ -327,24 +327,9 @@ export class FairScheduler {
    * C2: Read-only lease lookup. Returns the Lease or undefined.
    * Does not expose any mutation API.
    */
-  getLease(leaseId: string): Lease | undefined {
-    return this.leaseManager.getLease(leaseId);
-  }
-
-  /**
-   * Cancel a lease by its lease ID. Looks up the requestId internally.
-   */
-  cancelByLeaseId(leaseId: string): boolean {
+  getLease(leaseId: string): Readonly<Lease> | undefined {
     const lease = this.leaseManager.getLease(leaseId);
-    if (!lease) return false;
-    return this.cancel(lease.requestId);
-  }
-
-  /**
-   * Expose the policy for read-only access (e.g., queue timeout).
-   */
-  getPolicy(): Policy {
-    return this.policy;
+    return lease ? { ...lease } : undefined;
   }
 
   getLedger(): DecisionLedger {

@@ -29,6 +29,20 @@ export class GateAbortedError extends WardenError {
   }
 }
 
+export class GateDeniedError extends WardenError {
+  constructor(reason: string) {
+    super(`Admission denied: ${reason}`, "GATE_DENIED");
+    this.name = "GateDeniedError";
+  }
+}
+
+export class GateRateLimitedError extends WardenError {
+  constructor(reason: string) {
+    super(`Rate limited: ${reason}`, "GATE_RATE_LIMITED");
+    this.name = "GateRateLimitedError";
+  }
+}
+
 export class ProviderGenerationError extends WardenError {
   constructor(upstream: string) {
     super(
