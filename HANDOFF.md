@@ -10,7 +10,7 @@
 - Project Version: V0.1 — Fair Runtime
 - Current Phase: DSH Runtime Integration
 - Current Task: V01-T02-R1
-- Task Status: IMPLEMENTED
+- Task Status: IMPLEMENTED (Gate Review: PENDING — Final Corrections Applied)
 - Repository: alanlee0229-web/dsh-warden
 - Working Branch: v01-t02-r1
 
@@ -123,7 +123,7 @@ Status: IMPLEMENTED (Gate Review: PENDING)
 
 ### V01-T02-R1 — Real DSH Contract & Runtime Correctness
 
-Status: IMPLEMENTED
+Status: IMPLEMENTED (Gate Review: PENDING — Final Corrections Applied)
 
 T02-R1 Corrections:
 - **R1-01**: LeaseGate.cleanupWaiter now physically removes Gate-owned abort signal listener (was: comment-only stub)
@@ -136,6 +136,15 @@ T02-R1 Corrections:
 - **R1-08**: provider-proxy.test.ts — added "R1: Generation Removal Race" describe block with deactivate-cancels-queued-admission test (capacity=1, second request queues, deactivate cancels queued via GateAbortedError, started run unaffected)
 - **R1-09**: provider-proxy.test.ts — added dispose retry idempotency test (first dispose succeeds and releases capacity, second dispose is idempotent)
 - **R1-10**: GateAbortedError import added to provider-proxy.test.ts from `../../src/runtime/errors`
+
+T02-R1 Final Corrections (2026-08-18):
+- **F-01**: Provider generation 禁止 cancelAllQueued() — each WardenOneShotProvider uses independent generation AbortController; deactivate() aborts only its own generation's queued admission
+- **F-02**: Deleted LeaseGate.cancelAllQueued() and Core scheduler.cancelQueued(); shutdown uses scheduler.cancel(waiter.requestId); handleAbort uses scheduler.cancel(lease.requestId) via getLease
+- **F-03**: Production plugin removed all ctx as any casts; uses ctx.root.get("subagents") / ctx.root.get("agents") and ctx.on("dispose", ...) for Cordis-compliant cleanup
+- **F-04**: real-dsh-smoke.test.ts — fake upstream satisfies SubagentProvider; capabilities use 4 official fields (background, oneShot, streaming, vision); prompt uses ContentBlock[]; real AbortSignal; stopReason uses "completed"
+- **F-05**: Added cross-provider generation test: deactivate spawn does NOT cancel queued codex; added Warden release failure retry test: first leaseGate.release() throws, second dispose retry succeeds, upstream.dispose called only once
+- **F-06**: Alias default: { upstream: "spawn" } → alias = "warden/spawn"; maxActive default uses formal limits.providerActive
+- **F-07**: denied/rate_limited now throw typed GateDeniedError / GateRateLimitedError instead of generic Error
 
 T02 Baseline Status: REVISION REQUIRED
 
@@ -165,13 +174,13 @@ raw provider object:  NOT OBSERVABLE / BYPASS
 
 ## 6. Current Test Baseline
 
-- Total: 167 tests across 15 files (was 165)
+- Total: 168 tests across 15 files
 - Unit: 5 new test files (runtime, core seam, DSH)
 - Original T01 tests preserved: 84 tests across 8 files
-- Full T02 test suite: tests/runtime/lease-gate.test.ts, tests/core/scheduler-t02-seam.test.ts, tests/dsh/root-resolver.test.ts, tests/dsh/provider-proxy.test.ts (20 tests), tests/dsh/config-audit.test.ts, tests/dsh/integration-smoke.test.ts, tests/dsh/real-dsh-smoke.test.ts (3 tests)
-- New R1 regression tests: deactivate-cancels-queued (provider-proxy), dispose-retry-idempotent (provider-proxy), production-plugin-smoke (real-dsh-smoke)
+- Full T02 test suite: tests/runtime/lease-gate.test.ts (16), tests/core/scheduler-t02-seam.test.ts (11), tests/dsh/root-resolver.test.ts (10), tests/dsh/provider-proxy.test.ts (21), tests/dsh/config-audit.test.ts (17), tests/dsh/integration-smoke.test.ts (6), tests/dsh/real-dsh-smoke.test.ts (3)
+- New R1 regression tests: cross-provider isolation, Warden release failure retry
 - Typecheck: PASSED
-- All tests: PASSED (167/167)
+- All tests: PASSED (168/168)
 
 ## 7. Known Issues
 

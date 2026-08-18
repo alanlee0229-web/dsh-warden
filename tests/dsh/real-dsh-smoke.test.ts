@@ -7,6 +7,7 @@
 // ============================================================
 
 import { describe, it, expect } from "vitest";
+import type { SubagentProvider, SubagentRun, ResolvedSubagentStartRequest } from "@deepseek-ai/dsh-subagent";
 
 // Dynamic imports — real DSH packages may have side effects
 let cordis: any;
@@ -32,27 +33,34 @@ async function createDSHContext(): Promise<{ ctx: any; subagents: any }> {
   return { ctx, subagents };
 }
 
-function makeFakeUpstream(name: string): any {
+function makeFakeUpstream(name: string) {
   return {
     name,
-    capabilities: { background: true },
+    capabilities: { background: true, oneShot: true, streaming: false, vision: false },
     inheritsParentContext: true,
-    start: async (_req: any) => {
+    start: async (req: ResolvedSubagentStartRequest): Promise<SubagentRun> => {
       const runId = `run-${name}-${Date.now()}`;
       let disposed = false;
       return {
         get id() { return runId; },
         get localAgent() { return { id: runId }; },
-        get result() { return Promise.resolve({ output: [], stopReason: "end_turn" }); },
+        get result() { return Promise.resolve({ output: [] as ContentBlock[], stopReason: "completed" as const }); },
         dispose: async () => { if (disposed) return; disposed = true; },
       };
     },
-    prepareContinuable: async (_req: any) => ({ childId: `child-${Date.now()}` }),
-  };
+    prepareContinuable: async (req: ResolvedSubagentStartRequest) => ({ childId: `child-${Date.now()}` }),
+  } satisfies SubagentProvider;
 }
 
-function makeMockAgent(id: string, parentSession?: string): any {
+function makeMockAgent(id: string, parentSession?: string) {
   return { id, session: { header: { parentSession } } };
+}
+
+// ContentBlock type for DSH prompt
+interface ContentBlock {
+  type: string;
+  text?: string;
+  [key: string]: unknown;
 }
 
 // ============================================================
@@ -77,15 +85,20 @@ describe("G: Real DSH Contract Smoke (rc.7)", () => {
     expect(found).toBeDefined();
     expect(found.name).toBe("spawn");
 
-    // Start a subagent through the real SubagentRuntime
+    // Start a subagent through the real SubagentRuntime with real AbortSignal
+    const abortController = new AbortController();
     const mockParent = makeMockAgent("parent-1");
-    const run = await subagents.start("spawn", { prompt: "test", parent: mockParent });
+    const run = await subagents.start("spawn", {
+      prompt: [{ type: "text", text: "test" }],
+      parent: mockParent,
+      signal: abortController.signal,
+    });
     expect(run).toBeDefined();
     expect(run.id).toMatch(/^run-spawn-/);
 
     const result = await run.result;
     expect(result.output).toEqual([]);
-    expect(result.stopReason).toBe("end_turn");
+    expect(result.stopReason).toBe("completed");
 
     await run.dispose();
     disposer();
@@ -137,9 +150,11 @@ describe("G: Real DSH Contract Smoke (rc.7)", () => {
 
     // 7. Call subagents.start("warden/spawn", ...) and verify it works
     const mockParent = makeMockAgent("parent-2");
+    const abortController = new AbortController();
     const run = await subagents.start("warden/spawn", {
-      prompt: "test through production warden plugin",
+      prompt: [{ type: "text", text: "test through production warden plugin" }],
       parent: mockParent,
+      signal: abortController.signal,
     });
 
     expect(run).toBeDefined();

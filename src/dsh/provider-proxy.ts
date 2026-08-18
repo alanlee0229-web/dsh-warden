@@ -29,6 +29,9 @@ export class WardenOneShotProvider implements SubagentProvider {
   /** Whether this proxy generation is still accepting new starts */
   private _active = true;
 
+  /** Generation-scoped abort controller — only cancels queued admission for this generation */
+  private generationController = new AbortController();
+
   constructor(
     public readonly name: string,
     private readonly upstream: SubagentProvider,
@@ -71,7 +74,19 @@ export class WardenOneShotProvider implements SubagentProvider {
     const parent = request.parent as AgentLike;
     const { rootId } = this.rootResolver.resolve(parent);
 
-    // 2. Construct AdmissionRequest
+    // 2. Construct AdmissionRequest with generation-scoped signal
+    const genSignal = this.generationController.signal;
+    let admissionSignal: AbortSignal;
+    if (request.signal) {
+      const ctrl = new AbortController();
+      const abort = () => { try { ctrl.abort(); } catch { /* already aborted */ } };
+      request.signal.addEventListener("abort", abort, { once: true });
+      genSignal.addEventListener("abort", abort, { once: true });
+      admissionSignal = ctrl.signal;
+    } else {
+      admissionSignal = genSignal;
+    }
+
     const admissionRequest: AdmissionRequest = {
       requestId: `warden_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
       rootSessionId: rootId,
@@ -79,7 +94,7 @@ export class WardenOneShotProvider implements SubagentProvider {
       provider: this.upstreamName, // Core provider key = upstream name
       kind: "one-shot",
       createdAt: Date.now(),
-      signal: request.signal,
+      signal: admissionSignal,
     };
 
     // 3. Acquire Lease — this may wait if capacity is full
@@ -126,13 +141,14 @@ export class WardenOneShotProvider implements SubagentProvider {
   }
 
   /**
-   * Deactivate this proxy generation. Immediately cancels all queued
-   * admission requests without affecting already-started runs.
+   * Deactivate this proxy generation. Aborts the generation-scoped
+   * AbortController, which cancels only this generation's queued
+   * admission requests without affecting already-started runs or
+   * other provider generations.
    */
   deactivate(): void {
     this._active = false;
-    // Cancel all queued admission requests immediately
-    this.leaseGate.cancelAllQueued();
+    this.generationController.abort();
   }
 
   /**

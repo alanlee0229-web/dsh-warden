@@ -14,6 +14,8 @@ import {
   GateShutdownError,
   GateTimeoutError,
   GateAbortedError,
+  GateDeniedError,
+  GateRateLimitedError,
 } from "./errors";
 
 /**
@@ -69,10 +71,10 @@ export class LeaseGate {
 
     // denied, rate_limited, cancelled
     if (result.kind === "denied") {
-      throw new Error(`Admission denied: ${result.reason}`);
+      throw new GateDeniedError(result.reason);
     }
     if (result.kind === "rate_limited") {
-      throw new Error(`Rate limited: ${result.reason}`);
+      throw new GateRateLimitedError(result.reason);
     }
     // cancelled
     throw new GateAbortedError("");
@@ -98,7 +100,7 @@ export class LeaseGate {
 
     // Cancel queued leases in scheduler, then reject all waiters
     for (const [, waiter] of this.waiters) {
-      this.scheduler.cancelQueued(waiter.leaseId);
+      this.scheduler.cancel(waiter.requestId);
       this.cleanupWaiter(waiter);
       waiter.reject(new GateShutdownError());
     }
@@ -117,20 +119,6 @@ export class LeaseGate {
    */
   get pendingCount(): number {
     return this.waiters.size;
-  }
-
-  /**
-   * Cancel all currently queued waiters. Used by provider generation
-   * deactivation to immediately reject queued admission without
-   * affecting already-started runs.
-   */
-  cancelAllQueued(): void {
-    for (const [, waiter] of this.waiters) {
-      this.scheduler.cancelQueued(waiter.leaseId);
-      this.cleanupWaiter(waiter);
-      waiter.reject(new GateAbortedError(waiter.leaseId));
-    }
-    this.waiters.clear();
   }
 
   // ============================================================
@@ -217,7 +205,10 @@ export class LeaseGate {
 
   private handleAbort(leaseId: string): void {
     // Cancel the request in the scheduler
-    this.scheduler.cancelQueued(leaseId);
+    const lease = this.scheduler.getLease(leaseId);
+    if (lease) {
+      this.scheduler.cancel(lease.requestId);
+    }
     this.reconcile();
   }
 

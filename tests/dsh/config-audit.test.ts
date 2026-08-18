@@ -84,7 +84,7 @@ describe("Config Validation", () => {
     expect(() => validateConfig(config)).toThrow(ConfigValidationError);
   });
 
-  it("rejects empty alias name", () => {
+  it("defaults empty alias to warden/<upstream>", () => {
     const config: WardenConfig = {
       ...DEFAULT_CONFIG,
       proxies: [
@@ -92,7 +92,10 @@ describe("Config Validation", () => {
       ],
     };
 
-    expect(() => validateConfig(config)).toThrow(ConfigValidationError);
+    // Should not throw — empty alias defaults to "warden/spawn"
+    const policy = validateConfig(config);
+    // Policy should use the upstream name as provider key
+    expect(policy.providers["spawn"]).toBeDefined();
   });
 
   it("rejects negative maxActive", () => {

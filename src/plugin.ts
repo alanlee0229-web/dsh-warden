@@ -26,7 +26,7 @@ import {
 const ProxySpec = Schema.object({
   upstream: Schema.string().required(),
   alias: Schema.string(),
-  maxActive: Schema.number().default(5),
+  maxActive: Schema.number(),
 });
 
 const WardenConfigSchema = Schema.object({
@@ -67,9 +67,9 @@ export function apply(ctx: Context, config: Record<string, unknown>): void {
   const validated = Config(config) as unknown as WardenConfig;
   const policy = validateConfig(validated);
 
-  // Get DSH services via ctx root
-  const subagents = (ctx as any).root?.subagents ?? (ctx as any).subagents;
-  const agents = (ctx as any).root?.agents ?? (ctx as any).agents;
+  // Get DSH services via Cordis ctx.root
+  const subagents = ctx.root.get("subagents");
+  const agents = ctx.root.get("agents");
 
   if (!subagents) {
     throw new Error("dsh-warden requires 'subagents' service");
@@ -92,15 +92,15 @@ export function apply(ctx: Context, config: Record<string, unknown>): void {
   const registry = new ProviderRegistry(subagents, ctx, leaseGate, rootResolver);
 
   // Create lifecycle audit — uses ctx.on for real subagent/start and subagent/end
-  const managedAliases = validated.proxies.map((p: any) => p.alias);
+  const managedAliases = validated.proxies.map((p: ProxySpec) => p.alias);
   const audit = new LifecycleAudit(ctx, managedAliases, validated.audit.maxEntries);
   audit.start();
 
   // Apply proxy specs
   registry.apply(validated.proxies);
 
-  // Cleanup on plugin disposal
-  (ctx as any).on("dispose", () => {
+  // Cleanup on plugin disposal via Cordis ctx.on
+  ctx.on("dispose", () => {
     audit.stop();
     registry.shutdown();
     leaseGate.shutdown();

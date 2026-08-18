@@ -14,7 +14,7 @@ export interface ProxySpec {
   upstream: string;
   /** Warden alias (e.g., "warden/spawn"). Default: "warden/<upstream>" */
   alias: string;
-  /** Maximum active leases for this provider */
+  /** Maximum active leases for this provider. Default: limits.providerActive */
   maxActive: number;
 }
 
@@ -91,6 +91,16 @@ export function validateConfig(config: WardenConfig): Policy {
   const upstreams = new Set<string>();
 
   for (const proxy of config.proxies) {
+    // Default alias: "warden/<upstream>"
+    if (!proxy.alias || proxy.alias.trim() === "") {
+      proxy.alias = `warden/${proxy.upstream}`;
+    }
+
+    // Default maxActive: use formal providerActive default
+    if (proxy.maxActive === undefined || proxy.maxActive === null) {
+      proxy.maxActive = config.limits.providerActive;
+    }
+
     // Empty names
     if (!proxy.upstream || proxy.upstream.trim() === "") {
       errors.push("Proxy upstream name cannot be empty");

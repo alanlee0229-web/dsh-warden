@@ -332,13 +332,6 @@ export class FairScheduler {
     return lease ? { ...lease } : undefined;
   }
 
-  /** Cancel a QUEUED lease by leaseId. No-op for non-QUEUED leases. */
-  cancelQueued(leaseId: string): boolean {
-    const lease = this.leaseManager.getLease(leaseId);
-    if (!lease || lease.state !== "QUEUED") return false;
-    return this.cancel(lease.requestId);
-  }
-
   getLedger(): DecisionLedger {
     return this.ledger;
   }
