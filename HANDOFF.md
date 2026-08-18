@@ -11,7 +11,7 @@
 - Current Phase: DSH Runtime Integration
 - Current Task: V01-T02-R1
 - Task Status: REVISION REQUIRED
-- Repository: Equinox7379/dsh-warden
+- Repository: alanlee0229-web/dsh-warden
 - Working Branch: main
 
 ## 1. Product Definition
@@ -115,11 +115,17 @@ Status: IMPLEMENTED (Gate Review: ACCEPTED)
 
 Status: IMPLEMENTED (Gate Review: REVISION REQUIRED)
 
+### V01-T02-R1 — Real DSH Contract & Runtime Correctness
+
+Status: AUTHORIZED (当前授权任务)
+
 ## 5. Current Task State
 
-### V01-T02 — DSH Runtime Adapter & One-Shot Provider Proxy
+### V01-T02-R1 — Real DSH Contract & Runtime Correctness
 
-Status: IMPLEMENTED (Gate Review: REVISION REQUIRED)
+Status: AUTHORIZED (当前授权任务)
+
+T02 Baseline Status: REVISION REQUIRED
 
 T02 Implements:
 - **C1**: Release reason forwarding in `scheduler.release(leaseId, reason)`
@@ -136,7 +142,7 @@ Upstream Baseline:
 
 Coverage Matrix:
 ```
-one-shot alias:       ENFORCED
+one-shot alias:       IMPLEMENTED — GATE PENDING
 one-shot foreground:  ENFORCED
 one-shot background:  ENFORCED
 original provider:    AUDIT-ONLY
@@ -187,9 +193,9 @@ For V01-T01-R1:
 
 ## 10. Next Exact Action
 
-**WAIT_FOR_GITHUB_BASELINE_REVIEW**
+**WAIT_FOR_T02_R1_GATE_REVIEW**
 
-Do not begin V01-T02-R1 until baseline is confirmed.
+Do not begin V01-T03 until V01-T02-R1 is accepted.
 
 ## 11. Recovery Instructions
 
