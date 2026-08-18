@@ -1,0 +1,15 @@
+{
+  "name": "dsh-warden",
+  "version": "0.1.0",
+  "description": "A fair resource scheduler and backpressure control plane for recursive-agent workloads in DeepSeek Harness.",
+  "private": true,
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  }
+}
