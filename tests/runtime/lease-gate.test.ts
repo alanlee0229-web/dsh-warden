@@ -51,7 +51,7 @@ describe("A1: Immediate Admission", () => {
   });
 
   it("resolves multiple requests while capacity lasts", async () => {
-    const policy = makePolicy({ global: { maxActive: 3, maxQueued: 4 } });
+    const policy = makePolicy({ global: { maxActive: 3, maxQueued: 4 }, rootDefaults: { maxActive: 3, maxQueued: 4 }, providerDefaults: { maxActive: 3 } });
     const scheduler = new FairScheduler(policy, new DecisionLedger());
     const gate = new LeaseGate(scheduler);
 
@@ -158,8 +158,8 @@ describe("A5: Queue Timeout", () => {
       global: { maxActive: 1, maxQueued: 4 },
       scheduler: { queueTimeoutMs: 100 },
     });
-    const scheduler = new FairScheduler(policy, new DecisionLedger());
     const fakeTimer = new FakeTimer();
+    const scheduler = new FairScheduler(policy, new DecisionLedger(), fakeTimer);
     const gate = new LeaseGate(scheduler, fakeTimer);
 
     // Fill the slot

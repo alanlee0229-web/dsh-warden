@@ -44,6 +44,7 @@ export class RootSessionResolver {
 
     // Walk lineage
     const visited = new Set<string>();
+    const lineage: AgentContext[] = [];
     let current: AgentContext | undefined = parent;
 
     while (current) {
@@ -54,12 +55,15 @@ export class RootSessionResolver {
         );
       }
       visited.add(current.id);
+      lineage.push(current);
 
       // Check ancestor cache
       const ancestorCached = this.ancestorCache.get(current.id);
       if (ancestorCached) {
-        // Cache the result for the original parent
-        this.ancestorCache.set(parent.id, ancestorCached);
+        // Cache the result for all visited agents in the lineage
+        for (const agent of lineage) {
+          this.ancestorCache.set(agent.id, ancestorCached);
+        }
         return { rootId: ancestorCached, source: "cached-ancestor" };
       }
 
@@ -68,7 +72,10 @@ export class RootSessionResolver {
 
       if (!parentSessionId) {
         // Top-level agent: its id is the root
-        this.ancestorCache.set(parent.id, current.id);
+        // Cache for all visited agents in the lineage
+        for (const agent of lineage) {
+          this.ancestorCache.set(agent.id, current.id);
+        }
         return { rootId: current.id, source: "top-level" };
       }
 
@@ -77,15 +84,18 @@ export class RootSessionResolver {
 
       if (!liveParent) {
         // 5. Missing ancestor: fallback to durable parent id
-        // Check cache for the missing parent
         const missingCached = this.ancestorCache.get(parentSessionId);
         if (missingCached) {
-          this.ancestorCache.set(parent.id, missingCached);
+          for (const agent of lineage) {
+            this.ancestorCache.set(agent.id, missingCached);
+          }
           return { rootId: missingCached, source: "cached-missing-parent" };
         }
 
         // Use durable parent id as stable fallback
-        this.ancestorCache.set(parent.id, parentSessionId);
+        for (const agent of lineage) {
+          this.ancestorCache.set(agent.id, parentSessionId);
+        }
         return { rootId: parentSessionId, source: "durable-parent-fallback" };
       }
 

@@ -6,6 +6,7 @@
 import {
   SubagentProvider,
   SubagentRuntimeAccess,
+  EventEmitter,
   CordisContext,
 } from "./types";
 import { WardenOneShotProvider } from "./provider-proxy";
@@ -41,6 +42,7 @@ export class ProviderRegistry {
 
   constructor(
     private readonly subagents: SubagentRuntimeAccess,
+    private readonly events: EventEmitter,
     private readonly leaseGate: LeaseGate,
     private readonly rootResolver: RootSessionResolver,
   ) {}
@@ -97,7 +99,7 @@ export class ProviderRegistry {
 
   private registerLifecycleListeners(): void {
     // Listen for provider-added
-    const unlistenAdded = this.subagents.on(
+    const unlistenAdded = this.events.on(
       "subagent/provider-added",
       (event: unknown) => {
         const e = event as { provider: SubagentProvider };
@@ -109,7 +111,7 @@ export class ProviderRegistry {
     this.lifecycleListeners.push(unlistenAdded);
 
     // Listen for provider-removed
-    const unlistenRemoved = this.subagents.on(
+    const unlistenRemoved = this.events.on(
       "subagent/provider-removed",
       (event: unknown) => {
         const e = event as { provider: string };

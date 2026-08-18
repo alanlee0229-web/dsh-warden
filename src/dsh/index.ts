@@ -4,6 +4,7 @@
 // ============================================================
 
 export * from "./types";
+export { EventEmitter } from "./types";
 export * from "./errors";
 export * from "./config";
 export * from "./root-resolver";

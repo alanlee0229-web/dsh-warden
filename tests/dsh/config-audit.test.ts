@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { validateConfig, WardenConfig, DEFAULT_CONFIG } from "../../src/dsh/config";
 import { ConfigValidationError } from "../../src/runtime/errors";
 import { LifecycleAudit, AuditEntry, Governance } from "../../src/dsh/lifecycle-audit";
-import { SubagentRuntimeAccess } from "../../src/dsh/types";
+import { SubagentRuntimeAccess, EventEmitter } from "../../src/dsh/types";
 
 // ============================================================
 // Config Validation
@@ -158,7 +158,7 @@ describe("Config Validation", () => {
 // Lifecycle Audit
 // ============================================================
 
-class FakeSubagentRuntimeAccess implements SubagentRuntimeAccess {
+class FakeSubagentRuntimeAccess implements SubagentRuntimeAccess, EventEmitter {
   private listeners: Map<string, Array<(...args: unknown[]) => void>> = new Map();
 
   async start(): Promise<any> {

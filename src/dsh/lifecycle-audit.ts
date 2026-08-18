@@ -3,7 +3,7 @@
 // V01-T02 — DSH Runtime Adapter
 // ============================================================
 
-import { SubagentRuntimeAccess } from "./types";
+import { EventEmitter } from "./types";
 
 /**
  * Governance classification for audit entries.
@@ -53,7 +53,7 @@ export class LifecycleAudit {
   private lifecycleListeners: Array<() => void> = [];
 
   constructor(
-    private readonly subagents: SubagentRuntimeAccess,
+    private readonly events: EventEmitter,
     managedAliases: string[],
     maxEntries: number = 1000,
   ) {
@@ -66,7 +66,7 @@ export class LifecycleAudit {
    */
   start(): void {
     // Listen for subagent/start
-    const unlistenStart = this.subagents.on(
+    const unlistenStart = this.events.on(
       "subagent/start",
       (event: unknown) => {
         this.safeRecord(() => {
@@ -87,7 +87,7 @@ export class LifecycleAudit {
     this.lifecycleListeners.push(unlistenStart);
 
     // Listen for subagent/end
-    const unlistenEnd = this.subagents.on(
+    const unlistenEnd = this.events.on(
       "subagent/end",
       (event: unknown) => {
         this.safeRecord(() => {

@@ -24,6 +24,7 @@ import {
   AgentContext,
   AgentRuntimeAccess,
   SubagentRuntimeAccess,
+  EventEmitter,
 } from "../../src/dsh/types";
 
 function makePolicy(overrides?: Partial<Policy>): Policy {
@@ -43,7 +44,7 @@ function makePolicy(overrides?: Partial<Policy>): Policy {
 /**
  * Fake SubagentRuntime that simulates DSH rc.7 registry behavior.
  */
-class FakeSubagentRuntime implements SubagentRuntimeAccess {
+class FakeSubagentRuntime implements SubagentRuntimeAccess, EventEmitter {
   private providers: Map<string, SubagentProvider> = new Map();
   private eventListeners: Map<string, Array<(...args: unknown[]) => void>> = new Map();
 
@@ -135,7 +136,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
-    const registry = new ProviderRegistry(runtime, gate, resolver);
+    const registry = new ProviderRegistry(runtime, runtime, gate, resolver);
 
     // Register upstream first
     const upstream = makeUpstreamProvider("spawn");
@@ -160,7 +161,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
-    const registry = new ProviderRegistry(runtime, gate, resolver);
+    const registry = new ProviderRegistry(runtime, runtime, gate, resolver);
 
     // Apply Warden first (upstream not yet present)
     registry.apply([
@@ -187,7 +188,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
-    const registry = new ProviderRegistry(runtime, gate, resolver);
+    const registry = new ProviderRegistry(runtime, runtime, gate, resolver);
 
     // Register upstream
     const upstream1 = makeUpstreamProvider("spawn");
@@ -254,7 +255,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
-    const registry = new ProviderRegistry(runtime, gate, resolver);
+    const registry = new ProviderRegistry(runtime, runtime, gate, resolver);
 
     // Register upstream
     const upstream = makeUpstreamProvider("spawn");
@@ -295,7 +296,7 @@ describe("G: Real DSH Contract Smoke", () => {
     const agents = new FakeAgentRuntime();
     const resolver = new RootSessionResolver(agents);
 
-    const registry = new ProviderRegistry(runtime, gate, resolver);
+    const registry = new ProviderRegistry(runtime, runtime, gate, resolver);
 
     const upstream = makeUpstreamProvider("spawn");
     runtime.registerProvider(upstream);

@@ -328,7 +328,8 @@ export class FairScheduler {
    * Does not expose any mutation API.
    */
   getLease(leaseId: string): Lease | undefined {
-    return this.leaseManager.getLease(leaseId);
+    const lease = this.leaseManager.getLease(leaseId);
+    return lease ? { ...lease } : undefined;
   }
 
   /**

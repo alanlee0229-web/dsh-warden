@@ -106,11 +106,11 @@ export function apply(
   const rootResolver = new RootSessionResolver(agents);
 
   // Create provider registry
-  const registry = new ProviderRegistry(subagents, leaseGate, rootResolver);
+  const registry = new ProviderRegistry(subagents, ctx, leaseGate, rootResolver);
 
   // Create lifecycle audit
   const managedAliases = config.proxies.map((p) => p.alias);
-  const audit = new LifecycleAudit(subagents, managedAliases, config.audit.maxEntries);
+  const audit = new LifecycleAudit(ctx, managedAliases, config.audit.maxEntries);
   audit.start();
 
   // Apply proxy specs

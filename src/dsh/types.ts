@@ -164,6 +164,8 @@ export interface CordisContext {
 
 /**
  * Subagent runtime access interface.
+ * Matches the real @deepseek-ai/dsh-subagent@0.1.0-rc.7 SubagentRuntime API.
+ * Note: Event listening is done via the Cordis context (ctx.on), not directly on subagents.
  */
 export interface SubagentRuntimeAccess {
   /** Start a one-shot subagent by provider name */
@@ -172,7 +174,15 @@ export interface SubagentRuntimeAccess {
   registerProvider(provider: SubagentProvider): () => void;
   /** Get a registered provider by name */
   getProvider(name: string): SubagentProvider | undefined;
-  /** Event emitter */
+  /** List registered providers */
+  list?(): SubagentProvider[];
+}
+
+/**
+ * Minimal event emitter interface for lifecycle listeners.
+ * Matches both Cordis Context.on and Node.js EventEmitter.on.
+ */
+export interface EventEmitter {
   on(event: string, listener: (...args: unknown[]) => void): () => void;
 }
 
