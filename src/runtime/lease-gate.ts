@@ -26,6 +26,7 @@ interface Waiter {
   reject: (error: Error) => void;
   timerHandle: TimerHandle;
   abortHandler: (() => void) | null;
+  signal: AbortSignal | null;
 }
 
 /**
@@ -147,6 +148,7 @@ export class LeaseGate {
         reject,
         timerHandle,
         abortHandler,
+        signal: request.signal ?? null,
       });
     });
   }
@@ -208,9 +210,12 @@ export class LeaseGate {
     // Clear timer
     this.timer.clearTimeout(waiter.timerHandle);
 
-    // Remove abort listener if present
-    // Note: The scheduler's detachAbortListener also cleans up on transition.
-    // This is a safety cleanup for the Gate-owned listener.
+    // Remove Gate-owned abort listener — physically detach to prevent
+    // stale abort callbacks from firing after the waiter is gone.
+    if (waiter.abortHandler && waiter.signal) {
+      waiter.signal.removeEventListener("abort", waiter.abortHandler);
+    }
+
     this.waiters.delete(waiter.leaseId);
   }
 }

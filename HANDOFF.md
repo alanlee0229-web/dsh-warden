@@ -10,7 +10,7 @@
 - Project Version: V0.1 — Fair Runtime
 - Current Phase: DSH Runtime Integration
 - Current Task: V01-T02-R1
-- Task Status: REVISION REQUIRED
+- Task Status: IMPLEMENTED
 - Repository: alanlee0229-web/dsh-warden
 - Working Branch: main
 
@@ -117,13 +117,20 @@ Status: IMPLEMENTED (Gate Review: REVISION REQUIRED)
 
 ### V01-T02-R1 — Real DSH Contract & Runtime Correctness
 
-Status: AUTHORIZED (当前授权任务)
+Status: IMPLEMENTED (Gate Review: PENDING)
 
 ## 5. Current Task State
 
 ### V01-T02-R1 — Real DSH Contract & Runtime Correctness
 
-Status: AUTHORIZED (当前授权任务)
+Status: IMPLEMENTED
+
+T02-R1 Corrections:
+- **R1-01**: LeaseGate.cleanupWaiter now physically removes Gate-owned abort signal listener (was: comment-only stub)
+- **R1-02**: Waiter interface stores `signal` reference for proper listener cleanup
+- **R1-03**: Coverage matrix updated across HANDOFF.md, COMPATIBILITY.md, DSH_INTEGRATION.md: one-shot alias → IMPLEMENTED — GATE PENDING
+- **R1-04**: Added regression tests: Gate-owned abort listener removal on promotion + shutdown
+- **R1-05**: Tag v0.1-t01-accepted deleted (contained T02 failed baseline)
 
 T02 Baseline Status: REVISION REQUIRED
 
@@ -143,8 +150,8 @@ Upstream Baseline:
 Coverage Matrix:
 ```
 one-shot alias:       IMPLEMENTED — GATE PENDING
-one-shot foreground:  ENFORCED
-one-shot background:  ENFORCED
+one-shot foreground:  IMPLEMENTED — GATE PENDING
+one-shot background:  IMPLEMENTED — GATE PENDING
 original provider:    AUDIT-ONLY
 continuable:          AUDIT-ONLY
 cold resume:          AUDIT-ONLY

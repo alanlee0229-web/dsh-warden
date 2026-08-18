@@ -288,4 +288,48 @@ describe("A7: Timer / Listener Cleanup", () => {
     await expect(promise).rejects.toThrow(GateShutdownError);
     expect(gate.pendingCount).toBe(0);
   });
+
+  it("Gate-owned abort listener is removed on promotion (R1 regression)", async () => {
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler);
+
+    const controller = new AbortController();
+    const lease1 = await gate.acquire(makeRequest({ requestId: "req-1" }));
+    const p2 = gate.acquire(
+      makeRequest({ requestId: "req-2", signal: controller.signal }),
+    );
+
+    expect(gate.pendingCount).toBe(1);
+
+    // Release to promote req-2
+    gate.release(lease1.leaseId);
+    const lease2 = await p2;
+    expect(lease2.state).toBe("RESERVED");
+    expect(gate.pendingCount).toBe(0);
+
+    // Late abort after promotion should not affect the promoted lease
+    controller.abort();
+    const currentLease = scheduler.getLease(lease2.leaseId);
+    expect(currentLease?.state).toBe("RESERVED");
+  });
+
+  it("Gate-owned abort listener is removed on shutdown (R1 regression)", async () => {
+    const policy = makePolicy({ global: { maxActive: 1, maxQueued: 4 } });
+    const scheduler = new FairScheduler(policy, new DecisionLedger());
+    const gate = new LeaseGate(scheduler);
+
+    const controller = new AbortController();
+    await gate.acquire(makeRequest({ requestId: "req-1" }));
+    const promise = gate.acquire(
+      makeRequest({ requestId: "req-2", signal: controller.signal }),
+    );
+
+    gate.shutdown();
+    await expect(promise).rejects.toThrow(GateShutdownError);
+
+    // Late abort after shutdown should not throw or affect state
+    expect(() => controller.abort()).not.toThrow();
+    expect(gate.pendingCount).toBe(0);
+  });
 });
